@@ -184,7 +184,7 @@ export function CalendarViews(props: ViewProps) {
 export function DayInspector({ selectedDate, events, reminders, onOpenEvent, onOpenReminder, onCreateEvent }: ViewProps) {
   const calendars = useCalendars()
   const occurrences = eventsForDay(events, selectedDate)
-  const tasks = reminders.filter((task) => isSameDay(task.due, selectedDate))
+  const tasks = reminders.filter((task) => Boolean(task.due) && isSameDay(task.due!, selectedDate))
   return (
     <aside className="day-inspector">
       <div className="inspector-date"><span>{new Intl.DateTimeFormat('zh-CN', { weekday: 'long' }).format(selectedDate)}</span><strong>{selectedDate.getDate()}</strong><p>{formatMonth(selectedDate)}</p></div>

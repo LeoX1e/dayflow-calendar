@@ -26,7 +26,7 @@ export function AppSidebar({ view, onViewChange, enabledCalendars, onToggleCalen
     <aside className="app-sidebar" aria-label="主导航">
       <div className="brand">
         <div className="brand-icon" aria-hidden="true"><img className="brand-logo" src="./dayflow-logo.svg" alt="" /></div>
-        <div><strong>日程中枢</strong><span>Dayflow</span></div>
+        <div><strong>Dayflow</strong></div>
       </div>
 
       <nav className="primary-nav">

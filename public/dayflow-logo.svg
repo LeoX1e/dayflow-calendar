@@ -1,10 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
-  <title id="title">Dayflow 日程中枢</title>
-  <desc id="desc">靛蓝色圆角图标，白色日历页面中有一个完成勾，右上角点缀橙色圆点。</desc>
-  <rect x="4" y="4" width="56" height="56" rx="17" fill="#5E5CE6"/>
-  <path d="M23 14v8M41 14v8" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
-  <rect x="15" y="17" width="34" height="33" rx="9" fill="#fff"/>
-  <path d="M15 28h34" stroke="#5E5CE6" stroke-width="3"/>
-  <path d="m23 38 6 6 13-13" fill="none" stroke="#5E5CE6" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="49" cy="16" r="7" fill="#FF9F0A" stroke="#5E5CE6" stroke-width="3"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="dayflow-codex" x1="14" y1="12" x2="50" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3B6BFF" />
+      <stop offset="52%" stop-color="#4F46E5" />
+      <stop offset="100%" stop-color="#232B85" />
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="17" fill="#FFFFFF" stroke="#E2E7F2" stroke-width="1.5" />
+  <g stroke="url(#dayflow-codex)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M21 18.5H20C17.24 18.5 15 20.74 15 23.5V43.5C15 46.26 17.24 48.5 20 48.5H44C46.76 48.5 49 46.26 49 43.5V23.5C49 20.74 46.76 18.5 44 18.5H43" />
+    <line x1="27" y1="18.5" x2="37" y2="18.5" />
+    <line x1="24" y1="14.5" x2="24" y2="21.5" />
+    <line x1="40" y1="14.5" x2="40" y2="21.5" />
+    <line x1="15.5" y1="26.5" x2="48.5" y2="26.5" />
+  </g>
+  <path
+    d="M24.2 37.8C25.1 37.1 26.4 37.3 27.1 38.2L30.2 41.6C33.4 37.5 37.5 34.1 42.4 31.8C43.1 31.5 43.6 32.3 43.0 32.8C38.6 36.1 35.1 40.0 31.9 44.8C31.1 46.0 29.3 46.1 28.4 44.9L24.0 40.2C23.3 39.4 23.4 38.4 24.2 37.8Z"
+    fill="url(#dayflow-codex)"
+  />
 </svg>

@@ -22,7 +22,7 @@ export interface ScheduleEvent {
 export interface Reminder {
   id: string
   title: string
-  due: string
+  due?: string
   notes?: string
   list: CalendarId
   priority: 'none' | 'low' | 'medium' | 'high'

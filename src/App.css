@@ -9,9 +9,8 @@
 .brand-icon { width: 38px; height: 38px; border-radius: 10px; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.12); overflow: hidden; text-align: center; display: flex; flex-direction: column; line-height: 1; }
 .brand-icon span { background: #ff3b30; color: #fff; font-size: 9px; font-weight: 700; padding: 4px 0 3px; }
 .brand-icon strong { color: #1d1d1f; font-size: 19px; padding-top: 2px; font-weight: 500; }
-.brand > div:last-child { display: flex; flex-direction: column; }
-.brand > div:last-child strong { font-size: 16px; letter-spacing: -0.02em; }
-.brand > div:last-child span { color: var(--text-tertiary); font-size: 11px; letter-spacing: 0.04em; }
+.brand > div:last-child { display: flex; flex-direction: column; justify-content: center; }
+.brand > div:last-child strong { font-size: 21px; line-height: 1.15; font-weight: 650; letter-spacing: -0.035em; }
 .primary-nav { display: flex; flex-direction: column; gap: 3px; }
 .nav-item { width: 100%; min-height: 38px; display: flex; align-items: center; gap: 10px; border: 0; border-radius: 8px; padding: 8px 10px; background: transparent; color: var(--text-secondary); font-size: 14px; text-align: left; transition: background-color 160ms ease-out, color 160ms ease-out, transform 120ms ease-out; }
 .nav-item:hover { background: var(--sidebar-active); color: var(--text-primary); }

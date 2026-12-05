@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw the Dayflow icon with Pillow and compile a macOS iconset."""
+"""Draw the Dayflow Codex-inspired minimalist icon with Pillow and compile a macOS iconset."""
 
 from __future__ import annotations
 
@@ -13,9 +13,9 @@ from PIL import Image, ImageDraw
 CANVAS_SIZE = 1024
 SUPERSAMPLE = 4
 UNIT = 16 * SUPERSAMPLE  # SVG viewBox is 64 × 64.
-INDIGO = "#5E5CE6"
-ORANGE = "#FF9F0A"
-WHITE = "#FFFFFF"
+COBALT = (59, 107, 255)      # #3B6BFF
+INDIGO = (79, 70, 229)       # #4F46E5
+DEEP_VIOLET = (35, 43, 133)  # #232B85
 
 
 def scaled_box(values: tuple[float, float, float, float]) -> tuple[int, int, int, int]:
@@ -26,7 +26,7 @@ def rounded_line(
     draw: ImageDraw.ImageDraw,
     points: list[tuple[float, float]],
     width: float,
-    fill: str,
+    fill: int,
 ) -> None:
     pixels = [(round(x * UNIT), round(y * UNIT)) for x, y in points]
     line_width = round(width * UNIT)
@@ -36,34 +36,67 @@ def rounded_line(
         draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=fill)
 
 
+def mix(start: tuple[int, int, int], end: tuple[int, int, int], amount: float) -> tuple[int, int, int]:
+    return tuple(round(a + (b - a) * amount) for a, b in zip(start, end))
+
+
+def diagonal_gradient(
+    size: int,
+    start: tuple[int, int, int],
+    middle: tuple[int, int, int],
+    end: tuple[int, int, int],
+) -> Image.Image:
+    source_size = 256
+    pixels = []
+    for y in range(source_size):
+        for x in range(source_size):
+            amount = (x + y) / (2 * (source_size - 1))
+            color = mix(start, middle, amount * 2) if amount < 0.5 else mix(middle, end, (amount - 0.5) * 2)
+            pixels.append(color)
+    gradient = Image.new("RGB", (source_size, source_size))
+    gradient.putdata(pixels)
+    return gradient.resize((size, size), Image.Resampling.BICUBIC)
+
+
 def draw_icon() -> Image.Image:
-    image = Image.new("RGBA", (CANVAS_SIZE * SUPERSAMPLE,) * 2, (0, 0, 0, 0))
+    canvas_size = CANVAS_SIZE * SUPERSAMPLE
+    image = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
 
+    # Pure white Apple squircle with subtle cool-gray hairline border.
     draw.rounded_rectangle(
         scaled_box((4, 4, 60, 60)),
         radius=17 * UNIT,
-        fill=INDIGO,
+        fill="#FFFFFF",
+        outline="#E2E7F2",
+        width=round(1.5 * UNIT),
     )
-    rounded_line(draw, [(23, 14), (23, 22)], 4, WHITE)
-    rounded_line(draw, [(41, 14), (41, 22)], 4, WHITE)
-    draw.rounded_rectangle(
-        scaled_box((15, 17, 49, 50)),
-        radius=9 * UNIT,
-        fill=WHITE,
+
+    # Build a crisp monochrome mask for the minimalist calendar + flowing checkmark glyph.
+    glyph_mask = Image.new("L", (canvas_size, canvas_size), 0)
+    mask_draw = ImageDraw.Draw(glyph_mask)
+
+    stroke = round(3.2 * UNIT)
+    mask_draw.rounded_rectangle(
+        scaled_box((15, 18.5, 49, 48.5)),
+        radius=round(5 * UNIT),
+        outline=255,
+        width=stroke,
     )
-    draw.line(
-        [(15 * UNIT, 28 * UNIT), (49 * UNIT, 28 * UNIT)],
-        fill=INDIGO,
-        width=3 * UNIT,
-    )
-    rounded_line(draw, [(23, 38), (29, 44), (42, 31)], 4, INDIGO)
-    draw.ellipse(
-        scaled_box((42, 9, 56, 23)),
-        fill=ORANGE,
-        outline=INDIGO,
-        width=3 * UNIT,
-    )
+    # Create clean negative-space gaps around the two vertical top rings.
+    mask_draw.rectangle(scaled_box((21.2, 16, 26.8, 21)), fill=0)
+    mask_draw.rectangle(scaled_box((37.2, 16, 42.8, 21)), fill=0)
+
+    # Two vertical calendar ticks and the top header divider line.
+    rounded_line(mask_draw, [(24, 14.5), (24, 21.5)], 3.2, 255)
+    rounded_line(mask_draw, [(40, 14.5), (40, 21.5)], 3.2, 255)
+    mask_draw.line([(round(15.5 * UNIT), round(26.5 * UNIT)), (round(48.5 * UNIT), round(26.5 * UNIT))], fill=255, width=stroke)
+
+    # Smooth flowing checkmark curve inside the calendar.
+    rounded_line(mask_draw, [(25.0, 39.0), (30.0, 44.2), (35.8, 37.8), (42.5, 32.3)], 3.5, 255)
+
+    gradient = diagonal_gradient(canvas_size, COBALT, INDIGO, DEEP_VIOLET)
+    image.paste(gradient, (0, 0), glyph_mask)
 
     return image.resize((CANVAS_SIZE, CANVAS_SIZE), Image.Resampling.LANCZOS)
 
@@ -96,10 +129,7 @@ def build_icns(output_dir: Path) -> tuple[Path, Path]:
         resized = source if size == CANVAS_SIZE else source.resize((size, size), Image.Resampling.LANCZOS)
         resized.save(iconset / name, format="PNG", optimize=True)
 
-    subprocess.run(
-        ["iconutil", "-c", "icns", str(iconset), "-o", str(icns_path)],
-        check=True,
-    )
+    subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(icns_path)], check=True)
     return png_path, icns_path
 
 

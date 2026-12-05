@@ -17,31 +17,44 @@ export function RemindersView({ reminders, onOpenReminder, onToggleReminder, onC
   const CALENDARS = useCalendars()
   const [filter, setFilter] = useState<Filter>('today')
   const [query, setQuery] = useState('')
-  const filtered = useMemo(() => reminders.filter((task) => {
-    if (query && !`${task.title}${task.notes || ''}`.toLowerCase().includes(query.toLowerCase())) return false
-    if (filter === 'today') return !task.completed && isSameDay(task.due, new Date())
-    if (filter === 'scheduled') return !task.completed
-    if (filter === 'completed') return task.completed
-    return true
-  }).sort((a, b) => +new Date(a.due) - +new Date(b.due)), [reminders, filter, query])
+  const filtered = useMemo(() => {
+    const todayDate = new Date()
+    return reminders.filter((task) => {
+      if (query && !`${task.title}${task.notes || ''}`.toLowerCase().includes(query.toLowerCase())) return false
+      if (filter === 'today') return !task.completed && Boolean(task.due) && isSameDay(task.due!, todayDate)
+      if (filter === 'scheduled') return !task.completed && Boolean(task.due)
+      if (filter === 'completed') return task.completed
+      return true
+    }).sort((a, b) => {
+      if (a.due && b.due) return +new Date(a.due) - +new Date(b.due)
+      if (a.due) return -1
+      if (b.due) return 1
+      return +new Date(b.createdAt) - +new Date(a.createdAt)
+    })
+  }, [reminders, filter, query])
+  const now = new Date()
   const counts = {
-    today: reminders.filter((task) => !task.completed && isSameDay(task.due, new Date())).length,
-    scheduled: reminders.filter((task) => !task.completed).length,
+    today: reminders.filter((task) => !task.completed && Boolean(task.due) && isSameDay(task.due!, now)).length,
+    scheduled: reminders.filter((task) => !task.completed && Boolean(task.due)).length,
     all: reminders.length,
     completed: reminders.filter((task) => task.completed).length,
   }
-  const overdue = filtered.filter((task) => !task.completed && new Date(task.due) < new Date() && !isSameDay(task.due, new Date()))
-  const today = filtered.filter((task) => !task.completed && isSameDay(task.due, new Date()))
-  const upcoming = filtered.filter((task) => !task.completed && new Date(task.due) > new Date() && !isSameDay(task.due, new Date()))
+  const overdue = filtered.filter((task) => !task.completed && Boolean(task.due) && new Date(task.due!) < now && !isSameDay(task.due!, now))
+  const today = filtered.filter((task) => !task.completed && Boolean(task.due) && isSameDay(task.due!, now))
+  const upcoming = filtered.filter((task) => !task.completed && Boolean(task.due) && new Date(task.due!) > now && !isSameDay(task.due!, now))
+  const undated = filtered.filter((task) => !task.completed && !task.due)
   const completed = filtered.filter((task) => task.completed)
-  const groups = filter === 'all' || filter === 'scheduled' ? [
-    { name: '已逾期', items: overdue }, { name: '今天', items: today }, { name: '接下来', items: upcoming }, { name: '已完成', items: completed },
+  const groups = filter === 'all' ? [
+    { name: '已逾期', items: overdue }, { name: '今天', items: today }, { name: '接下来', items: upcoming }, { name: '未设日期', items: undated }, { name: '已完成', items: completed },
+  ] : filter === 'scheduled' ? [
+    { name: '已逾期', items: overdue }, { name: '今天', items: today }, { name: '接下来', items: upcoming },
   ] : [{ name: filter === 'completed' ? '已完成' : '今天', items: filtered }]
 
   function TaskRow({ task }: { task: Reminder }) {
+    const isOverdue = !task.completed && Boolean(task.due) && new Date(task.due!) < now
     return <div className={`reminder-row ${task.completed ? 'is-completed' : ''}`}>
       <button className={`round-checkbox priority-${task.priority} ${task.completed ? 'checked' : ''}`} onClick={() => onToggleReminder(task.id)} aria-label={task.completed ? `恢复 ${task.title}` : `完成 ${task.title}`}>{task.completed && <Check size={14} />}</button>
-      <button className="reminder-main" onClick={() => onOpenReminder(task)}><strong>{task.title}</strong>{task.notes && <span>{task.notes}</span>}<small className={!task.completed && new Date(task.due) < new Date() ? 'overdue-text' : ''}>{formatSmartDate(task.due)} · {CALENDARS[task.list].name}</small></button>
+      <button className="reminder-main" onClick={() => onOpenReminder(task)}><strong>{task.title}</strong>{task.notes && <span>{task.notes}</span>}<small className={isOverdue ? 'overdue-text' : ''}>{task.due ? formatSmartDate(task.due) : '未设日期'} · {CALENDARS[task.list].name}</small></button>
       {task.priority !== 'none' && <Flag size={14} className={`priority-flag ${task.priority}`} fill="currentColor" />}
       <button className="row-chevron" onClick={() => onOpenReminder(task)} aria-label={`编辑 ${task.title}`}><ChevronRight size={16} /></button>
     </div>

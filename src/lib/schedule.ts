@@ -62,7 +62,7 @@ export function createInitialEvents(): ScheduleEvent[] {
       allDay: false, calendar: 'personal', notes: '回顾本周，安排下周最重要的事', reminder: 30, repeat: 'weekly', createdAt,
     },
     {
-      id: 'welcome-launch', title: '日程中枢首版发布', start: dateKey(addDays(today, 5)) + 'T09:00', end: dateKey(addDays(today, 5)) + 'T10:00',
+      id: 'welcome-launch', title: 'Dayflow首版发布', start: dateKey(addDays(today, 5)) + 'T09:00', end: dateKey(addDays(today, 5)) + 'T10:00',
       allDay: true, calendar: 'work', reminder: 60, repeat: 'none', createdAt,
     },
   ]
@@ -85,11 +85,12 @@ function occursOn(event: ScheduleEvent, day: Date) {
   const first = startOfDay(start)
   if (target < first) return false
   const days = Math.round((target.getTime() - first.getTime()) / DAY_MS)
+  const lastDayOfTargetMonth = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate()
   switch (event.repeat) {
     case 'daily': return true
     case 'weekly': return days % 7 === 0
-    case 'monthly': return target.getDate() === first.getDate()
-    case 'yearly': return target.getDate() === first.getDate() && target.getMonth() === first.getMonth()
+    case 'monthly': return target.getDate() === Math.min(first.getDate(), lastDayOfTargetMonth)
+    case 'yearly': return target.getMonth() === first.getMonth() && target.getDate() === Math.min(first.getDate(), lastDayOfTargetMonth)
     default: return isSameDay(start, target) || (new Date(event.end) > target && start < addDays(target, 1))
   }
 }
@@ -146,19 +147,28 @@ export function formatSmartDate(date: Date | string) {
 }
 
 export function hasConflict(candidate: ImportEventPayload, events: ScheduleEvent[]) {
-  const start = new Date(candidate.start).getTime()
-  const end = new Date(candidate.end || new Date(new Date(candidate.start).getTime() + 3600000)).getTime()
-  return events.some((event) => {
-    if (event.allDay || candidate.allDay) return false
-    const eventStart = new Date(event.start).getTime()
-    const eventEnd = new Date(event.end).getTime()
-    return start < eventEnd && end > eventStart
-  })
+  if (candidate.allDay) return false
+  const startDate = new Date(candidate.start)
+  const endDate = candidate.end ? new Date(candidate.end) : new Date(startDate.getTime() + 3_600_000)
+  const start = startDate.getTime()
+  const end = endDate.getTime()
+  const firstDay = startOfDay(startDate)
+  const lastDay = startOfDay(endDate)
+  const spanDays = Math.min(31, Math.max(0, Math.round((lastDay.getTime() - firstDay.getTime()) / DAY_MS)))
+  for (let offset = 0; offset <= spanDays; offset += 1) {
+    const occurrences = eventsForDay(events, addDays(firstDay, offset))
+    if (occurrences.some(({ event, start: occStart, end: occEnd }) => !event.allDay && start < occEnd.getTime() && end > occStart.getTime())) {
+      return true
+    }
+  }
+  return false
 }
 
 export function isDuplicate(candidate: ImportEventPayload, events: ScheduleEvent[]) {
-  const start = new Date(candidate.start).getTime()
-  return events.some((event) => event.title.trim() === candidate.title.trim() && new Date(event.start).getTime() === start)
+  const candidateStart = new Date(candidate.start)
+  const start = candidateStart.getTime()
+  const title = candidate.title.trim()
+  return eventsForDay(events, candidateStart).some(({ event, start: occStart }) => event.title.trim() === title && occStart.getTime() === start)
 }
 
 export function normalizeImport(payload: ImportPayload, calendars: CalendarMap): ImportEventPayload[] {
@@ -237,12 +247,26 @@ export function exportICS(events: ScheduleEvent[]) {
     const component = new ICAL.Component('vevent')
     component.updatePropertyWithValue('uid', item.id)
     component.updatePropertyWithValue('dtstamp', ICAL.Time.fromJSDate(new Date()))
-    component.updatePropertyWithValue('dtstart', ICAL.Time.fromJSDate(new Date(item.start)))
-    component.updatePropertyWithValue('dtend', ICAL.Time.fromJSDate(new Date(item.end)))
+    if (item.allDay) {
+      const startDay = startOfDay(new Date(item.start))
+      const endExclusive = addDays(startOfDay(new Date(item.end)), 1)
+      component.updatePropertyWithValue('dtstart', ICAL.Time.fromDateString(dateKey(startDay)))
+      component.updatePropertyWithValue('dtend', ICAL.Time.fromDateString(dateKey(endExclusive)))
+    } else {
+      component.updatePropertyWithValue('dtstart', ICAL.Time.fromJSDate(new Date(item.start)))
+      component.updatePropertyWithValue('dtend', ICAL.Time.fromJSDate(new Date(item.end)))
+    }
     component.updatePropertyWithValue('summary', item.title)
     if (item.location) component.updatePropertyWithValue('location', item.location)
     if (item.notes) component.updatePropertyWithValue('description', item.notes)
     if (item.repeat !== 'none') component.updatePropertyWithValue('rrule', new ICAL.Recur({ freq: item.repeat.toUpperCase() }))
+    if (Number.isFinite(item.reminder) && item.reminder >= 0) {
+      const alarm = new ICAL.Component('valarm')
+      alarm.updatePropertyWithValue('action', 'DISPLAY')
+      alarm.updatePropertyWithValue('description', item.title)
+      alarm.updatePropertyWithValue('trigger', ICAL.Duration.fromSeconds(-Math.round(item.reminder) * 60))
+      component.addSubcomponent(alarm)
+    }
     calendar.addSubcomponent(component)
   })
   return calendar.toString()
@@ -270,8 +294,11 @@ export const SAMPLE_IMPORT: ImportPayload = {
 }
 
 export function createAgentPrompt(calendars: CalendarMap) {
+  const now = new Date()
+  const todayKey = dateKey(now)
+  const weekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'long' }).format(now)
   const options = Object.entries(calendars).map(([id, item]) => `${id}（${item.name}）`).join(' / ')
-  return `请把接下来安排的日程整理为“日程中枢”可导入的 JSON，只输出 JSON，不要添加 Markdown：\n{\n  "source": "你的 AI 名称",\n  "events": [{\n    "title": "日程标题",\n    "start": "2026-11-23T10:00",\n    "end": "2026-11-23T11:00",\n    "calendar": "work",\n    "location": "可选地点",\n    "notes": "可选备注",\n    "reminder": 15,\n    "repeat": "none"\n  }]\n}\ncalendar 可选 ${options}；repeat 可选 none / daily / weekly / monthly / yearly。时间使用本地 ISO 格式。`
+  return `当前日期是 ${todayKey}（${weekday}）。请把接下来安排的日程整理为“Dayflow”可导入的 JSON，只输出 JSON，不要添加 Markdown：\n{\n  "source": "你的 AI 名称",\n  "events": [{\n    "title": "日程标题",\n    "start": "${todayKey}T10:00",\n    "end": "${todayKey}T11:00",\n    "calendar": "work",\n    "location": "可选地点",\n    "notes": "可选备注",\n    "reminder": 15,\n    "repeat": "none"\n  }]\n}\ncalendar 可选 ${options}；repeat 可选 none / daily / weekly / monthly / yearly。时间使用本地 ISO 格式。`
 }
 
 export function isCalendarId(value: string): value is CalendarId {

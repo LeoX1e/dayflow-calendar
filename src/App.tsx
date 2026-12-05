@@ -13,7 +13,7 @@ import { RemindersView } from '@/components/RemindersView'
 import { ImportView } from '@/components/ImportView'
 import { useLocalStorage } from '@/hooks/useLocalStorage'
 import { CalendarsContext } from '@/hooks/useCalendars'
-import { createInitialEvents, createInitialReminders, decodeImportLink, downloadFile, eventsForDay, exportICS, formatMonth, localISO } from '@/lib/schedule'
+import { addDays, createInitialEvents, createInitialReminders, decodeImportLink, downloadFile, eventsForDay, exportICS, formatMonth, localISO, startOfDay } from '@/lib/schedule'
 import { buildNativeNotificationPlan } from '@/lib/notificationPlan'
 import { getNativeNotificationPermission, isNativeMacApp, notifyNativeReady, openNativeNotificationSettings, reconcileNativeNotifications, requestNativeNotificationPermission, sendNativeTestNotification, subscribeNativeNotificationActions } from '@/lib/nativeNotifications'
 import { calendarDefinition, DEFAULT_CALENDARS } from '@/types'
@@ -79,20 +79,26 @@ export default function App() {
     function checkNotifications() {
       if (notificationState !== 'granted') return
       const now = Date.now()
-      events.forEach((event) => {
-        if (event.reminder < 0 || event.repeat !== 'none') return
-        const start = +new Date(event.start)
-        const notifyAt = start - event.reminder * 60_000
-        const key = `event-${event.id}-${notifyAt}`
-        if (notifyAt <= now && start >= now - 60_000 && !notified.current.has(key)) {
-          new Notification(event.title, { body: `${new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(event.start))} 开始${event.location ? ` · ${event.location}` : ''}`, tag: key })
-          notified.current.add(key)
-        }
-      })
+      const baseDay = startOfDay(new Date(now))
+      for (let offset = -1; offset <= 2; offset += 1) {
+        eventsForDay(events, addDays(baseDay, offset)).forEach(({ event, start }) => {
+          if (!Number.isFinite(event.reminder) || event.reminder < 0) return
+          const startMs = start.getTime()
+          const notifyAt = startMs - event.reminder * 60_000
+          const key = `event-${event.id}-${startMs}-${notifyAt}`
+          if (notifyAt <= now && startMs >= now - 60_000 && !notified.current.has(key)) {
+            const startLabel = event.allDay ? '全天' : new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }).format(start)
+            new Notification(event.title, { body: `${startLabel} 开始${event.location ? ` · ${event.location}` : ''}`, tag: key })
+            notified.current.add(key)
+          }
+        })
+      }
       reminders.forEach((task) => {
+        if (task.completed || !task.due) return
         const due = +new Date(task.due)
+        if (!Number.isFinite(due)) return
         const key = `task-${task.id}-${due}`
-        if (!task.completed && due <= now && due >= now - 60_000 && !notified.current.has(key)) {
+        if (due <= now && due >= now - 60_000 && !notified.current.has(key)) {
           new Notification(task.title, { body: '提醒事项到期了', tag: key })
           notified.current.add(key)
         }
@@ -300,7 +306,7 @@ export default function App() {
       return
     }
     if (!('Notification' in window) || Notification.permission !== 'granted') return
-    new Notification('日程中枢', { body: '通知工作正常。重要的事，会准时提醒你。' })
+    new Notification('Dayflow', { body: '通知工作正常。重要的事，会准时提醒你。' })
     toast.success('测试通知已发送')
   }
 
@@ -342,7 +348,7 @@ export default function App() {
 
   async function exportBackup() {
     try {
-      const saved = await downloadFile(JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), events, reminders, calendars, enabledCalendars, theme }, null, 2), `日程中枢备份-${new Date().toISOString().slice(0, 10)}.json`, 'application/json')
+      const saved = await downloadFile(JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), events, reminders, calendars, enabledCalendars, theme }, null, 2), `Dayflow备份-${new Date().toISOString().slice(0, 10)}.json`, 'application/json')
       if (saved) toast.success('备份已导出')
     } catch {
       toast.error('备份导出失败', { description: '请检查存储位置权限后重试。' })
@@ -351,7 +357,7 @@ export default function App() {
 
   async function exportCalendarFile() {
     try {
-      const saved = await downloadFile(exportICS(events), `日程中枢-${new Date().toISOString().slice(0, 10)}.ics`, 'text/calendar;charset=utf-8')
+      const saved = await downloadFile(exportICS(events), `Dayflow-${new Date().toISOString().slice(0, 10)}.ics`, 'text/calendar;charset=utf-8')
       if (saved) toast.success('日历文件已导出')
     } catch {
       toast.error('日历导出失败', { description: '请检查存储位置权限后重试。' })
@@ -370,20 +376,57 @@ export default function App() {
         })
       }
       const resolveCalendar = (id: CalendarId) => Object.hasOwn(restoredCalendars, id) ? id : 'work'
-      setEvents(data.events.map((event) => ({ ...event, calendar: resolveCalendar(event.calendar) })))
-      setReminders(data.reminders.map((task) => ({ ...task, list: resolveCalendar(task.list) })))
+      const validRepeats = new Set(['none', 'daily', 'weekly', 'monthly', 'yearly'])
+      const validPriorities = new Set(['none', 'low', 'medium', 'high'])
+      const sanitizedEvents: ScheduleEvent[] = data.events.flatMap((event) => {
+        if (!event || typeof event.title !== 'string' || !event.title.trim()) return []
+        const startMs = Date.parse(event.start)
+        const endMs = Date.parse(event.end)
+        if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return []
+        return [{
+          id: typeof event.id === 'string' && event.id ? event.id : crypto.randomUUID(),
+          title: event.title.trim(),
+          start: event.start,
+          end: event.end,
+          allDay: Boolean(event.allDay),
+          calendar: resolveCalendar(event.calendar),
+          location: typeof event.location === 'string' && event.location.trim() ? event.location.trim() : undefined,
+          notes: typeof event.notes === 'string' && event.notes.trim() ? event.notes.trim() : undefined,
+          reminder: typeof event.reminder === 'number' && Number.isFinite(event.reminder) && event.reminder >= -1 && event.reminder <= 1_440 ? event.reminder : 15,
+          repeat: validRepeats.has(event.repeat) ? event.repeat : 'none',
+          source: typeof event.source === 'string' ? event.source : undefined,
+          createdAt: typeof event.createdAt === 'string' && Number.isFinite(Date.parse(event.createdAt)) ? event.createdAt : new Date().toISOString(),
+        }]
+      })
+      const sanitizedReminders: Reminder[] = data.reminders.flatMap((task) => {
+        if (!task || typeof task.title !== 'string' || !task.title.trim()) return []
+        const due = typeof task.due === 'string' && task.due.trim() && Number.isFinite(Date.parse(task.due)) ? task.due : undefined
+        return [{
+          id: typeof task.id === 'string' && task.id ? task.id : crypto.randomUUID(),
+          title: task.title.trim(),
+          due,
+          notes: typeof task.notes === 'string' && task.notes.trim() ? task.notes.trim() : undefined,
+          list: resolveCalendar(task.list),
+          priority: validPriorities.has(task.priority) ? task.priority : 'none',
+          completed: Boolean(task.completed),
+          createdAt: typeof task.createdAt === 'string' && Number.isFinite(Date.parse(task.createdAt)) ? task.createdAt : new Date().toISOString(),
+        }]
+      })
+      setEvents(sanitizedEvents)
+      setReminders(sanitizedReminders)
       setCalendars(restoredCalendars)
       setEnabledCalendars(Array.isArray(data.enabledCalendars) ? [...new Set(data.enabledCalendars.filter((id) => typeof id === 'string' && Object.hasOwn(restoredCalendars, id)))] : Object.keys(restoredCalendars))
       if (data.theme === 'light' || data.theme === 'dark') setTheme(data.theme)
       setSettingsOpen(false)
       toast.success('备份与个性化设置已恢复')
     } catch {
-      toast.error('备份文件无效', { description: '请选择由日程中枢导出的 JSON 备份。' })
+      toast.error('备份文件无效', { description: '请选择由Dayflow导出的 JSON 备份。' })
     }
   }
 
   useEffect(() => {
     function handleShortcut(event: KeyboardEvent) {
+      if (event.key === 'Escape') { setMobileSidebar(false); return }
       const target = event.target as HTMLElement
       if (event.metaKey || event.ctrlKey || event.altKey || target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
       if (document.querySelector('[data-slot="dialog-content"]')) return

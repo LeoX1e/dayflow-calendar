@@ -74,7 +74,7 @@ export function buildNativeNotificationPlan(
   })
 
   reminders.forEach((task) => {
-    if (task.completed) return
+    if (task.completed || !task.due) return
     const due = validDate(task.due)
     if (!due) return
     const calendarName = calendars[task.list]?.name || '清单'
