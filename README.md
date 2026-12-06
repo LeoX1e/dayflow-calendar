@@ -8,7 +8,7 @@
 
 **系统要求：Apple Silicon 芯片的 Mac，macOS 13 或更高版本。暂不支持 Intel Mac。**
 
-1. 点击下载：[Dayflow 1.0.0 for Apple Silicon（DMG）](https://github.com/LeoX1e/dayflow-calendar/releases/download/v1.0.0/Dayflow-1.0.0-arm64.dmg)。也可以前往 [Releases 页面](https://github.com/LeoX1e/dayflow-calendar/releases) 查看最新版本。
+1. 点击下载：[Dayflow 1.0.0 for Apple Silicon（DMG）]([https://github.com/LeoX1e/dayflow-calendar/releases/download/v1.0.0/Dayflow-1.0.0-arm64.dmg](https://github.com/LeoX1e/dayflow-calendar/releases/download/V1.0.1/Dayflow-1.0.1-arm64.dmg))。也可以前往 [Releases 页面](https://github.com/LeoX1e/dayflow-calendar/releases) 查看最新版本。
 2. 下载完成后，双击 `Dayflow-1.0.0-arm64.dmg`。
 3. 在打开的窗口中，将 **Dayflow** 拖入 **Applications（应用程序）**。
 4. 推出 DMG 磁盘映像，然后从“应用程序”文件夹打开 Dayflow。不要直接在 DMG 中运行，也建议不要从“文稿”等受隔离目录启动。
